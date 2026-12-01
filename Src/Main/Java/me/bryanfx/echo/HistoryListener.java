@@ -1,7 +1,7 @@
-package com.Bryanfx.Echo;
+package me.bryanfx.echo;
 
-import com.Bryanfx.Echo.model.HistoryEvent;
-import com.Bryanfx.Echo.model.Importance;
+import me.bryanfx.echo.model.HistoryEvent;
+import me.bryanfx.echo.model.Importance;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;

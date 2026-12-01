@@ -1,4 +1,4 @@
-package com.Bryanfx.Echo.model;
+package me.bryanfx.echo.model;
 
 public enum Importance {
     CRITICAL,

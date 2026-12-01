@@ -1,13 +1,22 @@
-package com.Bryanfx.Echo.database;
-
-import com.Bryanfx.Echo.model.HistoryEvent;
-import org.bukkit.plugin.java.JavaPlugin;
+package me.bryanfx.echo.database;
 
 import java.io.File;
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Level;
+
+import org.bukkit.plugin.java.JavaPlugin;
+
+import me.bryanfx.echo.model.HistoryEvent;
+import me.bryanfx.echo.model.Importance;
 
 public final class Database implements AutoCloseable {
     private final JavaPlugin plugin;
@@ -103,7 +112,7 @@ public final class Database implements AutoCloseable {
                     events.add(new HistoryEvent(result.getString(1), result.getString(2),
                             result.getString(3), result.getString(4), result.getInt(5),
                             result.getString(6), null,
-                            com.Bryanfx.Echo.model.Importance.valueOf(result.getString(7))));
+                            Importance.valueOf(result.getString(7))));
                 }
             }
         }
@@ -113,7 +122,6 @@ public final class Database implements AutoCloseable {
     public synchronized int cleanup(int criticalDays, int normalDays) throws SQLException {
         ensureConnected();
         long now = Instant.now().getEpochSecond();
-        int deleted = 0;
         try (PreparedStatement statement = connection.prepareStatement(
                 "DELETE FROM history WHERE (importance = 'CRITICAL' AND ? > 0 AND created_at < ?) " +
                         "OR (importance = 'NORMAL' AND ? > 0 AND created_at < ?)")) {
@@ -121,9 +129,8 @@ public final class Database implements AutoCloseable {
             statement.setLong(2, now - criticalDays * 86400L);
             statement.setInt(3, normalDays);
             statement.setLong(4, now - normalDays * 86400L);
-            deleted = statement.executeUpdate();
+            return statement.executeUpdate();
         }
-        return deleted;
     }
 
     private void ensureConnected() throws SQLException {
@@ -138,7 +145,7 @@ public final class Database implements AutoCloseable {
             try {
                 connection.close();
             } catch (SQLException exception) {
-                plugin.getLogger().warning("Could not close database: " + exception.getMessage());
+                plugin.getLogger().log(Level.WARNING, "Could not close database", exception);
             }
         }
     }

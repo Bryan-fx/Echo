@@ -1,13 +1,14 @@
-package com.Bryanfx.Echo;
+package me.bryanfx.echo;
 
-import com.Bryanfx.Echo.database.Database;
-import com.Bryanfx.Echo.model.HistoryEvent;
+import me.bryanfx.echo.database.Database;
+import me.bryanfx.echo.model.HistoryEvent;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.sql.SQLException;
 import java.util.List;
+import java.util.logging.Level;
 
 public class EchoPlugin extends JavaPlugin {
 
@@ -21,7 +22,7 @@ public class EchoPlugin extends JavaPlugin {
         try {
             database.connect();
         } catch (SQLException e) {
-            getLogger().severe("Could not connect to the database: " + e.getMessage());
+            getLogger().log(Level.SEVERE, "Could not connect to the database", e);
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
@@ -53,7 +54,7 @@ public class EchoPlugin extends JavaPlugin {
             try {
                 database.record(event);
             } catch (SQLException exception) {
-                getLogger().warning("Could not record history event: " + exception.getMessage());
+                getLogger().log(Level.WARNING, "Could not record history event", exception);
             }
         });
     }
@@ -81,7 +82,7 @@ public class EchoPlugin extends JavaPlugin {
                 List<HistoryEvent> events = database.search(query, maxResults);
                 getServer().getScheduler().runTask(this, () -> sendResults(sender, query, events));
             } catch (SQLException exception) {
-                getLogger().warning("Could not search history: " + exception.getMessage());
+                getLogger().log(Level.WARNING, "Could not search history", exception);
                 getServer().getScheduler().runTask(this,
                         () -> sender.sendMessage(ChatColor.RED + "Echo could not search its database."));
             }
@@ -110,10 +111,10 @@ public class EchoPlugin extends JavaPlugin {
                 int deleted = database.cleanup(getConfig().getInt("retention.critical-days", 90),
                         getConfig().getInt("retention.normal-days", 14));
                 if (deleted > 0) {
-                    getLogger().info("Removed " + deleted + " expired history events.");
+                    getLogger().log(Level.INFO, "Removed {0} expired history events.", deleted);
                 }
             } catch (SQLException exception) {
-                getLogger().warning("Could not clean up history: " + exception.getMessage());
+                getLogger().log(Level.WARNING, "Could not clean up history", exception);
             }
         }, ticks, ticks);
     }

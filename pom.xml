@@ -65,7 +65,7 @@
               <relocations>
                 <relocation>
                   <pattern>org.sqlite</pattern>
-                  <shadedPattern>com.Bryanfx.Echo.libs.sqlite</shadedPattern>
+                  <shadedPattern>me.bryanfx.echo.libs.sqlite</shadedPattern>
                 </relocation>
               </relocations>
             </configuration>
