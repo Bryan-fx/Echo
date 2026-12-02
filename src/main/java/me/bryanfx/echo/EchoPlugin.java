@@ -7,10 +7,14 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.sql.SQLException;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.logging.Level;
 
 public class EchoPlugin extends JavaPlugin {
+    private static final DateTimeFormatter HISTORY_TIME_FORMAT =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
 
     private Database database;
 
@@ -98,8 +102,14 @@ public class EchoPlugin extends JavaPlugin {
         sender.sendMessage(ChatColor.AQUA + "Echo history for \"" + query + "\" (" + events.size() + "):");
         for (HistoryEvent event : events) {
             String item = event.material() == null ? "" : " " + event.material() + " x" + event.amount();
+            String location = event.location() == null ? "" : " ["
+                    + event.location().getBlockX() + ", "
+                    + event.location().getBlockY() + ", "
+                    + event.location().getBlockZ() + "]";
             sender.sendMessage(ChatColor.GRAY + "- " + event.playerName() + " " + event.action() + item
-                    + " in " + event.world() + " [" + event.importance().name().toLowerCase() + "]");
+                    + " in " + event.world() + location + " at "
+                    + HISTORY_TIME_FORMAT.format(event.createdAt())
+                    + " [" + event.importance().name().toLowerCase() + "]");
         }
     }
 

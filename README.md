@@ -1,8 +1,8 @@
 # 🧠 Echo
 
-**Echo is an intelligent, MediumWeight server history and forensics plugin that lets your Minecraft server remember what happened.**
+**Echo is an intelligent, medium-weight server history and forensics plugin that lets your Minecraft server remember what happened.**
 
-Instead of endlessly storing massive amounts of raw data, Memory intelligently prioritizes important events, compresses repetitive activity, and automatically removes outdated information.
+Instead of endlessly storing massive amounts of raw data, Echo intelligently prioritizes important events, compresses repetitive activity, and automatically removes outdated information.
 
 ### 🔎 Search Your Server's History
 
@@ -20,7 +20,7 @@ Quickly investigate questions like:
 
 Echo is designed with large servers in mind.
 
-* Medium Weight event tracking
+* Medium-weight event tracking
 * SQLite support out of the box
 * MySQL/MariaDB support for larger servers
 * Configurable data retention

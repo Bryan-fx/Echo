@@ -39,10 +39,9 @@
   </dependencies>
 
   <build>
-    <sourceDirectory>Src/Main/Java</sourceDirectory>
     <resources>
       <resource>
-        <directory>Src/Main/resources</directory>
+        <directory>src/main/resources</directory>
         <filtering>true</filtering>
       </resource>
     </resources>

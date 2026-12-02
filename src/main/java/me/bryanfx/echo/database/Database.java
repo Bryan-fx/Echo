@@ -1,5 +1,10 @@
 package me.bryanfx.echo.database;
 
+import me.bryanfx.echo.model.HistoryEvent;
+import me.bryanfx.echo.model.Importance;
+import org.bukkit.Location;
+import org.bukkit.plugin.java.JavaPlugin;
+
 import java.io.File;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -12,11 +17,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Level;
-
-import org.bukkit.plugin.java.JavaPlugin;
-
-import me.bryanfx.echo.model.HistoryEvent;
-import me.bryanfx.echo.model.Importance;
 
 public final class Database implements AutoCloseable {
     private final JavaPlugin plugin;
@@ -86,7 +86,7 @@ public final class Database implements AutoCloseable {
                 statement.setInt(9, event.location().getBlockZ());
             }
             statement.setString(10, event.importance().name());
-            statement.setLong(11, Instant.now().getEpochSecond());
+            statement.setLong(11, event.createdAt().getEpochSecond());
             statement.executeUpdate();
         }
     }
@@ -96,7 +96,8 @@ public final class Database implements AutoCloseable {
         String pattern = "%" + query.trim() + "%";
         List<HistoryEvent> events = new ArrayList<>();
         try (PreparedStatement statement = connection.prepareStatement("""
-                SELECT player_uuid, player_name, action, material, amount, world, importance
+                SELECT player_uuid, player_name, action, material, amount, world,
+                       x, y, z, importance, created_at
                 FROM history
                 WHERE player_name LIKE ? COLLATE NOCASE
                    OR action LIKE ? COLLATE NOCASE
@@ -109,10 +110,19 @@ public final class Database implements AutoCloseable {
             statement.setInt(4, Math.max(1, limit));
             try (ResultSet result = statement.executeQuery()) {
                 while (result.next()) {
+                    int rawX = result.getInt(7);
+                    Integer x = result.wasNull() ? null : rawX;
+                    int rawY = result.getInt(8);
+                    Integer y = result.wasNull() ? null : rawY;
+                    int rawZ = result.getInt(9);
+                    Integer z = result.wasNull() ? null : rawZ;
+                    Location location = x == null || y == null || z == null
+                            ? null : new Location(null, x, y, z);
                     events.add(new HistoryEvent(result.getString(1), result.getString(2),
                             result.getString(3), result.getString(4), result.getInt(5),
-                            result.getString(6), null,
-                            Importance.valueOf(result.getString(7))));
+                            result.getString(6), location,
+                            Importance.valueOf(result.getString(10)),
+                            Instant.ofEpochSecond(result.getLong(11))));
                 }
             }
         }
