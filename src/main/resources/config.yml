@@ -1,10 +1,10 @@
 # Echo configuration
 
 database:
-  type: sqlite            # sqlite (mysql is reserved for a future backend)
+  type: sqlite            # sqlite or mysql (mysql also works with MariaDB)
   sqlite:
     file: echo.db         # created inside the plugin folder
-  mysql:                  # reserved for the future MySQL/MariaDB backend
+  mysql:
     host: localhost
     port: 3306
     name: echo
@@ -23,21 +23,21 @@ aggregation:
   enabled: true
   window-seconds: 180       # events within this window are merged
   max-distance-blocks: 16   # events must be this close to be merged
-  flush-interval-seconds: 10
+  flush-interval-seconds: 10  # idle entries are written this often (restart to change)
 
 # What gets recorded, by importance level
 tracking:
   critical:
-    container-transactions: true
-    valuable-item-transfers: true
+    container-transactions: true   # every item added to / removed from containers
+    valuable-item-transfers: true  # valuable items only: container transfers, drops, pickups
     player-deaths: true
-    economy-transactions: true
-    admin-actions: true
+    economy-transactions: true     # commands listed under economy.commands
+    admin-actions: true            # commands listed under admin.commands
   normal:
     block-place: true
     block-break: true
     crafting: true
-    interactions: true
+    interactions: true             # doors, trapdoors, gates, levers, buttons
   ignored:
     movement: true          # never recorded
     looking: true
@@ -53,7 +53,8 @@ valuable-items:
   - TOTEM_OF_UNDYING
   - BEACON
 
-# Blocks that are too common to track one by one (counted in aggregation instead)
+# Blocks too common to record one by one. They are only recorded as part of an
+# aggregated summary, so they are skipped entirely if aggregation is disabled.
 ignored-blocks:
   - DIRT
   - GRASS_BLOCK
@@ -63,7 +64,49 @@ ignored-blocks:
 # Worlds Echo should not record at all
 ignored-worlds: []
 
+# Commands recorded as economy transactions (critical). Names only, no slash.
+# Other economy plugins can also call EchoPlugin#recordEconomy.
+economy:
+  commands:
+    - pay
+    - eco
+    - money
+
+# Commands recorded as administrative actions (critical).
+admin:
+  commands:
+    - op
+    - deop
+    - ban
+    - ban-ip
+    - banip
+    - pardon
+    - pardon-ip
+    - unban
+    - kick
+    - whitelist
+    - gamemode
+    - give
+    - clear
+    - tp
+    - teleport
+    - setblock
+    - fill
+    - summon
+    - kill
+    - effect
+    - enchant
+    - xp
+    - experience
+    - time
+    - weather
+    - gamerule
+    - difficulty
+    - stop
+    - reload
+
 # Search command settings
 search:
   max-results: 20
   default-radius: 10
+  max-radius: 100

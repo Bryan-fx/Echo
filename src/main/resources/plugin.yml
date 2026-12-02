@@ -4,13 +4,19 @@ main: me.bryanfx.echo.EchoPlugin
 api-version: '26.2'
 author: Bryan-fx
 description: Intelligent server history and forensics.
+libraries:
+  - org.xerial:sqlite-jdbc:${sqlite.version}
+  - com.zaxxer:HikariCP:${hikari.version}
+  - org.mariadb.jdbc:mariadb-java-client:${mariadb.version}
 commands:
   echo:
     description: Search your server's history.
-    usage: /echo search <query>
-    aliases: [memory]
+    usage: /echo <search|player|near|reload|help>
     permission: echo.use
 permissions:
   echo.use:
     description: Use Echo search commands.
+    default: op
+  echo.reload:
+    description: Reload Echo's configuration.
     default: op

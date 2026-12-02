@@ -1,48 +1,82 @@
 package me.bryanfx.echo;
 
-import me.bryanfx.echo.database.Database;
-import me.bryanfx.echo.model.HistoryEvent;
-import org.bukkit.ChatColor;
-import org.bukkit.command.CommandSender;
-import org.bukkit.plugin.java.JavaPlugin;
-
 import java.sql.SQLException;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
+import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
+import org.bukkit.Location;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import me.bryanfx.echo.aggregation.AggregationManager;
+import me.bryanfx.echo.database.Database;
+import me.bryanfx.echo.database.Databases;
+import me.bryanfx.echo.model.HistoryEvent;
+import me.bryanfx.echo.model.Importance;
+
 public class EchoPlugin extends JavaPlugin {
-    private static final DateTimeFormatter HISTORY_TIME_FORMAT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
 
     private Database database;
+    private ExecutorService writer;
+    private volatile Settings settings;
+    private volatile AggregationManager aggregation;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        settings = Settings.load(getConfig(), getLogger());
+        aggregation = createAggregation();
 
-        database = new Database(this);
+        writer = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "Echo-Writer");
+            thread.setDaemon(true);
+            return thread;
+        });
+
         try {
+            database = Databases.create(this);
             database.connect();
-        } catch (SQLException e) {
-            getLogger().log(Level.SEVERE, "Could not connect to the database", e);
+        } catch (SQLException | RuntimeException | LinkageError exception) {
+            getLogger().log(Level.SEVERE, "Could not connect to the database", exception);
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
 
         getServer().getPluginManager().registerEvents(new HistoryListener(this), this);
-        scheduleCleanup();
-        var command = getCommand("echo");
+
+        PluginCommand command = getCommand("echo");
         if (command != null) {
-            command.setExecutor((sender, cmd, label, args) -> executeCommand(sender, label, args));
+            EchoCommand handler = new EchoCommand(this);
+            command.setExecutor(handler);
+            command.setTabCompleter(handler);
         }
 
+        scheduleFlush();
+        scheduleCleanup();
         getLogger().info("Echo enabled. The server now remembers.");
     }
 
     @Override
     public void onDisable() {
+        AggregationManager current = aggregation;
+        if (current != null) {
+            recordAll(current.drain(true));
+        }
+        if (writer != null) {
+            writer.shutdown();
+            try {
+                if (!writer.awaitTermination(15, TimeUnit.SECONDS)) {
+                    getLogger().warning("Timed out waiting for pending history writes.");
+                }
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+        }
         if (database != null) {
             database.close();
         }
@@ -53,64 +87,87 @@ public class EchoPlugin extends JavaPlugin {
         return database;
     }
 
+    public Settings settings() {
+        return settings;
+    }
+
+    public boolean isAggregationEnabled() {
+        return aggregation.isEnabled();
+    }
+
+    /** Reloads config.yml. Database and flush-interval changes need a restart. */
+    public void reloadEcho() {
+        reloadConfig();
+        settings = Settings.load(getConfig(), getLogger());
+        AggregationManager old = aggregation;
+        aggregation = createAggregation();
+        recordAll(old.drain(true));
+    }
+
+    /** Records a normal event, merging it with similar recent ones when aggregation is on. */
+    public void submit(HistoryEvent event) {
+        AggregationManager current = aggregation;
+        if (current.isEnabled()) {
+            current.add(event);
+        } else {
+            record(event);
+        }
+    }
+
+    /** Records an event immediately (no aggregation). */
     public void record(HistoryEvent event) {
-        getServer().getScheduler().runTaskAsynchronously(this, () -> {
-            try {
-                database.record(event);
-            } catch (SQLException exception) {
-                getLogger().log(Level.WARNING, "Could not record history event", exception);
-            }
-        });
+        recordAll(List.of(event));
     }
 
-    private boolean executeCommand(CommandSender sender, String label, String[] args) {
-        if (args.length == 0) {
-            sender.sendMessage(ChatColor.AQUA + "Echo " + getPluginMeta().getVersion()
-                    + ChatColor.GRAY + " - usage: /" + label + " search <query>");
-            return true;
-        }
-        if (!args[0].equalsIgnoreCase("search")) {
-            sender.sendMessage(ChatColor.RED + "Unknown subcommand. Use /" + label + " search <query>.");
-            return true;
-        }
-        if (args.length < 2) {
-            sender.sendMessage(ChatColor.RED + "Usage: /" + label + " search <query>");
-            return true;
-        }
-
-        String query = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
-        int maxResults = getConfig().getInt("search.max-results", 20);
-        sender.sendMessage(ChatColor.GRAY + "Searching Echo history...");
-        getServer().getScheduler().runTaskAsynchronously(this, () -> {
-            try {
-                List<HistoryEvent> events = database.search(query, maxResults);
-                getServer().getScheduler().runTask(this, () -> sendResults(sender, query, events));
-            } catch (SQLException exception) {
-                getLogger().log(Level.WARNING, "Could not search history", exception);
-                getServer().getScheduler().runTask(this,
-                        () -> sender.sendMessage(ChatColor.RED + "Echo could not search its database."));
-            }
-        });
-        return true;
+    /**
+     * Public hook for economy plugins: records a critical economy transaction.
+     *
+     * @param description e.g. "paid Alex $250"
+     */
+    public void recordEconomy(String playerUuid, String playerName, String description, Location location) {
+        record(new HistoryEvent(playerUuid, playerName, "economy transaction", null, 1,
+                location == null || location.getWorld() == null ? null : location.getWorld().getName(),
+                location, Importance.CRITICAL, description));
     }
 
-    private void sendResults(CommandSender sender, String query, List<HistoryEvent> events) {
-        if (events.isEmpty()) {
-            sender.sendMessage(ChatColor.YELLOW + "No history found for \"" + query + "\".");
+    /** Runs a callback on the main thread if the plugin is still enabled. */
+    public void runSync(Runnable task) {
+        if (isEnabled()) {
+            getServer().getScheduler().runTask(this, task);
+        }
+    }
+
+    private void recordAll(Collection<HistoryEvent> events) {
+        if (events.isEmpty() || writer == null) {
             return;
         }
-        sender.sendMessage(ChatColor.AQUA + "Echo history for \"" + query + "\" (" + events.size() + "):");
-        for (HistoryEvent event : events) {
-            String item = event.material() == null ? "" : " " + event.material() + " x" + event.amount();
-            String location = event.location() == null ? "" : " ["
-                    + event.location().getBlockX() + ", "
-                    + event.location().getBlockY() + ", "
-                    + event.location().getBlockZ() + "]";
-            sender.sendMessage(ChatColor.GRAY + "- " + event.playerName() + " " + event.action() + item
-                    + " in " + event.world() + location + " at "
-                    + HISTORY_TIME_FORMAT.format(event.createdAt())
-                    + " [" + event.importance().name().toLowerCase() + "]");
+        List<HistoryEvent> batch = List.copyOf(events);
+        try {
+            writer.execute(() -> {
+                try {
+                    database.recordAll(batch);
+                } catch (SQLException exception) {
+                    getLogger().log(Level.WARNING, "Could not record " + batch.size() + " history event(s)", exception);
+                }
+            });
+        } catch (RejectedExecutionException ignored) {
+            // Shutting down; nothing more can be written.
         }
+    }
+
+    private AggregationManager createAggregation() {
+        return new AggregationManager(
+                getConfig().getBoolean("aggregation.enabled", true),
+                getConfig().getLong("aggregation.window-seconds", 180),
+                getConfig().getLong("aggregation.flush-interval-seconds", 10),
+                getConfig().getDouble("aggregation.max-distance-blocks", 16));
+    }
+
+    private void scheduleFlush() {
+        long seconds = Math.max(1, getConfig().getLong("aggregation.flush-interval-seconds", 10));
+        long ticks = seconds * 20L;
+        getServer().getScheduler().runTaskTimerAsynchronously(this,
+                () -> recordAll(aggregation.drain(false)), ticks, ticks);
     }
 
     private void scheduleCleanup() {
